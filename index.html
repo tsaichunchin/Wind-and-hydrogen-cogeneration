@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>H2-Grid 淨零智慧調度系統</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', 'Orbitron', sans-serif;
+            background-color: #0B132B;
+        }
+        
+        /* 科技風霓虹發光效果 */
+        .neon-border-green {
+            box-shadow: 0 0 15px rgba(0, 230, 118, 0.2);
+            border: 1px solid rgba(0, 230, 118, 0.4);
+        }
+        .neon-border-blue {
+            box-shadow: 0 0 15px rgba(0, 176, 255, 0.2);
+            border: 1px solid rgba(0, 176, 255, 0.4);
+        }
+        .neon-text-green {
+            text-shadow: 0 0 8px rgba(0, 230, 118, 0.6);
+        }
+        .neon-text-blue {
+            text-shadow: 0 0 8px rgba(0, 176, 255, 0.6);
+        }
+        
+        /* 風機旋轉動畫 */
+        @keyframes spin-fast {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes spin-slow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .spin-active-fast {
+            animation: spin-fast 1.5s linear infinite;
+            transform-origin: 50% 35%;
+        }
+        .spin-active-slow {
+            animation: spin-slow 6s linear infinite;
+            transform-origin: 50% 35%;
+        }
+
+        /* 能量流動動畫效果 */
+        @keyframes flow-active {
+            to {
+                stroke-dashoffset: -40;
+            }
+        }
+        .flow-line {
+            stroke-dasharray: 8, 8;
+            stroke-dashoffset: 0;
+        }
+        .flow-active-on {
+            animation: flow-active 2s linear infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen p-4 flex flex-col justify-between">
+
+    <!-- TOP HEADER -->
+    <header class="flex flex-col lg:flex-row justify-between items-center gap-4 pb-4 border-b border-slate-800">
+        <div class="flex items-center gap-3">
+            <div class="bg-gradient-to-tr from-cyan-500 to-green-400 p-2.5 rounded-lg shadow-lg">
+                <i class="fa-solid fa-circle-nodes text-slate-900 text-2xl"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-green-400">
+                    H2-GRID 淨零智慧調度系統
+                </h1>
+                <p class="text-xs text-slate-400 tracking-widest">南部科學園區 · 綠氫微電網模擬平台</p>
+            </div>
+        </div>
+
+        <!-- 模式切換按鈕 -->
+        <div class="flex bg-[#1C2541] p-1.5 rounded-xl border border-slate-700 shadow-inner">
+            <button id="btn-winter" onclick="switchMode('winter')" class="flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all duration-300 bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-lg shadow-cyan-900/40">
+                <i class="fa-solid fa-snowflake"></i>
+                冬季夜間：離峰風能產氫
+            </button>
+            <button id="btn-summer" onclick="switchMode('summer')" class="flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all duration-300 text-slate-400 hover:text-slate-100">
+                <i class="fa-solid fa-sun text-amber-500"></i>
+                夏季日間：尖峰用電防護
+            </button>
+        </div>
+
+        <!-- 系統時間 -->
+        <div class="hidden lg:flex items-center gap-2 text-slate-400 text-sm">
+            <i class="fa-regular fa-clock"></i>
+            <span id="system-time">2026-11-01 02:15:43</span>
+        </div>
+    </header>
+
+    <!-- MAIN DASHBOARD CONTAINER -->
+    <main class="grid grid-cols-1 xl:grid-cols-12 gap-5 my-5 flex-grow">
+        
+        <!-- LEFT PANEL: CONTROL & FLOW GRAPHICS (7 Columns) -->
+        <section class="xl:col-span-7 flex flex-col gap-5">
+            <!-- 能量流向沙盤模擬圖 -->
+            <div class="bg-[#1C2541]/70 rounded-2xl p-5 border border-slate-800 flex-grow flex flex-col justify-between">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="font-bold text-md text-slate-300 flex items-center gap-2">
+                        <i class="fa-solid fa-diagram-project text-cyan-400"></i>
+                        即時能量與氫網調度流向圖
+                    </h2>
+                    <span id="status-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-green-500/10 text-green-400 border border-green-500/30 flex items-center gap-1.5 animate-pulse">
+                        <span class="w-2 h-2 rounded-full bg-green-400"></span>
+                        離峰風能產氫中
+                    </span>
+                </div>
+
+                <!-- SVG FLOW CONTAINER -->
+                <div class="relative w-full aspect-[16/9] bg-[#0E1525] rounded-xl border border-slate-800 overflow-hidden flex items-center justify-center p-4">
+                    <svg viewBox="0 0 800 450" class="w-full h-full">
+                        <!-- Definitions for Gradients -->
+                        <defs>
+                            <linearGradient id="blueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#00B0FF" />
+                                <stop offset="100%" stop-color="#00E5FF" />
+                            </linearGradient>
+                            <linearGradient id="greenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#00E676" />
+                                <stop offset="100%" stop-color="#B9F6CA" />
+                            </linearGradient>
+                        </defs>
+
+                        <!-- PIPES / FLOW PATHS -->
+                        <!-- Route 1: Wind to Electrolyzer -->
+                        <path id="path-wind-electro" d="M 120,200 Q 250,150 380,200" fill="none" stroke="#1E293B" stroke-width="6" stroke-linecap="round" />
+                        <path id="flow-wind-electro" d="M 120,200 Q 250,150 380,200" fill="none" stroke="url(#blueGrad)" stroke-width="4" stroke-linecap="round" class="flow-line flow-active-on" />
+
+                        <!-- Route 2: Electrolyzer to Storage Tank -->
+                        <path id="path-electro-tank" d="M 420,240 Q 540,240 650,200" fill="none" stroke="#1E293B" stroke-width="6" stroke-linecap="round" />
+                        <path id="flow-electro-tank" d="M 420,240 Q 540,240 650,200" fill="none" stroke="url(#greenGrad)" stroke-width="4" stroke-linecap="round" class="flow-line flow-active-on" />
+
+                        <!-- Route 3: Tank to Fuel Cell -->
+                        <path id="path-tank-cell" d="M 680,240 Q 550,330 420,330" fill="none" stroke="#1E293B" stroke-width="6" stroke-linecap="round" />
+                        <path id="flow-tank-cell" d="M 680,240 Q 550,330 420,330" fill="none" stroke="url(#greenGrad)" stroke-width="4" stroke-linecap="round" class="flow-line" />
+
+                        <!-- Route 4: Fuel Cell to Factory Grid -->
+                        <path id="path-cell-factory" d="M 380,330 Q 250,330 120,330" fill="none" stroke="#1E293B" stroke-width="6" stroke-linecap="round" />
+                        <path id="flow-cell-factory" d="M 380,330 Q 250,330 120,330" fill="none" stroke="#FF9100" stroke-width="4" stroke-linecap="round" class="flow-line" />
+
+
+                        <!-- SYSTEM NODES (ICONS) -->
+                        <!-- 1. Wind Turbine (Left) -->
+                        <g transform="translate(60, 100)">
+                            <!-- Tower -->
+                            <line x1="60" y1="100" x2="60" y2="220" stroke="#64748B" stroke-width="5" stroke-linecap="round" />
+                            <!-- Blades Hub & Blades -->
+                            <g id="turbine-blades" class="spin-active-fast">
+                                <circle cx="60" cy="100" r="8" fill="#E2E8F0" />
+                                <line x1="60" y1="100" x2="60" y2="40" stroke="#E2E8F0" stroke-width="4" stroke-linecap="round" />
+                                <line x1="60" y1="100" x2="112" y2="130" stroke="#E2E8F0" stroke-width="4" stroke-linecap="round" />
+                                <line x1="60" y1="100" x2="8" y2="130" stroke="#E2E8F0" stroke-width="4" stroke-linecap="round" />
+                            </g>
+                            <text x="60" y="240" fill="#94A3B8" font-size="12" font-weight="bold" text-anchor="middle">海上離岸風電</text>
+                        </g>
+
+                        <!-- 2. Electrolyzer (Center Top) -->
+                        <g transform="translate(350, 150)">
+                            <rect x="0" y="0" width="100" height="90" rx="12" fill="#1E293B" stroke="#00B0FF" stroke-width="2" />
+                            <text x="50" y="30" fill="#00B0FF" font-size="22" font-weight="bold" text-anchor="middle">H₂O</text>
+                            <text x="50" y="55" fill="#E2E8F0" font-size="12" font-weight="bold" text-anchor="middle">電解產氫槽</text>
+                            <text id="txt-electro-efficiency" x="50" y="75" fill="#00E676" font-size="11" text-anchor="middle">產氫效率: 96%</text>
+                        </g>
+
+                        <!-- 3. Fuel Cell (Center Bottom) -->
+                        <g transform="translate(350, 280)">
+                            <rect x="0" y="0" width="100" height="90" rx="12" fill="#1E293B" stroke="#475569" stroke-width="2" id="cell-box" />
+                            <text x="50" y="35" fill="#94A3B8" font-size="20" font-weight="bold" text-anchor="middle" id="icon-cell">
+                                <tspan font-family="FontAwesome">⚡</tspan>
+                            </text>
+                            <text x="50" y="60" fill="#E2E8F0" font-size="12" font-weight="bold" text-anchor="middle">氫燃料電池</text>
+                            <text id="txt-cell-status" x="50" y="78" fill="#64748B" font-size="11" text-anchor="middle">備用待機中</text>
+                        </g>
+
+                        <!-- 4. Shared Hydrogen Tank (Right) -->
+                        <g transform="translate(630, 140)">
+                            <!-- Tank Body -->
+                            <rect x="10" y="20" width="80" height="120" rx="40" fill="#1E293B" stroke="#00E676" stroke-width="2" />
+                            <!-- Tank Level Fluid fill (SVG Mask/Clip) -->
+                            <rect id="tank-fill-level" x="12" y="40" width="76" height="96" rx="30" fill="#00E676" fill-opacity="0.2" />
+                            <text x="50" y="70" fill="#00E676" font-size="20" font-weight="black" text-anchor="middle" id="txt-tank-percent">82%</text>
+                            <text x="50" y="95" fill="#E2E8F0" font-size="12" font-weight="bold" text-anchor="middle">共享儲氫罐</text>
+                            <text x="50" y="115" fill="#94A3B8" font-size="10" text-anchor="middle">南科示範站</text>
+                        </g>
+
+                        <!-- 5. South Taiwan Science Park Grid (Left Bottom) -->
+                        <g transform="translate(50, 290)">
+                            <rect x="0" y="0" width="100" height="80" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1" />
+                            <text x="50" y="35" fill="#E2E8F0" font-size="13" font-weight="bold" text-anchor="middle">南科高載廠區</text>
+                            <text id="txt-factory-load" x="50" y="60" fill="#00B0FF" font-size="15" font-family="Orbitron" font-weight="bold" text-anchor="middle">3,450 kW</text>
+                        </g>
+                    </svg>
+
+                    <!-- 動態漂浮小標籤 -->
+                    <div class="absolute bottom-4 left-4 bg-black/60 px-3 py-1.5 rounded-lg border border-slate-800 text-[11px] text-slate-400">
+                        <span class="inline-block w-2 h-2 rounded-full bg-cyan-400 mr-1"></span> 電能流向 
+                        <span class="inline-block w-2 h-2 rounded-full bg-green-400 ml-3 mr-1"></span> 氫能流向
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT PANEL: ANALYTICS & DATA (5 Columns) -->
+        <section class="xl:col-span-5 flex flex-col gap-5">
+            <!-- 數據指標網格 -->
+            <div class="grid grid-cols-2 gap-4">
+                <!-- 指標 1 -->
+                <div class="bg-[#1C2541]/70 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                    <span class="text-xs text-slate-400 font-bold tracking-wide">離岸風電發電量</span>
+                    <div class="flex items-baseline gap-1.5 mt-2">
+                        <span id="data-wind-power" class="text-2xl font-black font-family-['Orbitron'] text-cyan-400 neon-text-blue">12,500</span>
+                        <span class="text-xs text-slate-400">kW</span>
+                    </div>
+                    <div class="text-[10px] text-green-400 mt-1">
+                        <i class="fa-solid fa-caret-up"></i> 冬季東北季風全載發電
+                    </div>
+                </div>
+
+                <!-- 指標 2 -->
+                <div class="bg-[#1C2541]/70 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                    <span class="text-xs text-slate-400 font-bold tracking-wide">電解水產氫效率</span>
+                    <div class="flex items-baseline gap-1.5 mt-2">
+                        <span id="data-hydro-efficiency" class="text-2xl font-black font-family-['Orbitron'] text-green-400 neon-text-green">96.4</span>
+                        <span class="text-xs text-slate-400">%</span>
+                    </div>
+                    <div class="text-[10px] text-slate-400 mt-1">
+                        高效率 PEM 電解技術
+                    </div>
+                </div>
+
+                <!-- 指標 3 -->
+                <div class="bg-[#1C2541]/70 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                    <span class="text-xs text-slate-400 font-bold tracking-wide">共享儲氫罐滿載率</span>
+                    <div class="flex items-baseline gap-1.5 mt-2">
+                        <span id="data-tank-level" class="text-2xl font-black font-family-['Orbitron'] text-green-400">82.0</span>
+                        <span class="text-xs text-slate-400">%</span>
+                    </div>
+                    <!-- 進度條 -->
+                    <div class="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                        <div id="data-tank-progress" class="bg-gradient-to-r from-green-500 to-emerald-300 h-full transition-all duration-500" style="width: 82%"></div>
+                    </div>
+                </div>
+
+                <!-- 指標 4 -->
+                <div class="bg-[#1C2541]/70 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                    <span class="text-xs text-slate-400 font-bold tracking-wide">本日累計減碳量</span>
+                    <div class="flex items-baseline gap-1.5 mt-2">
+                        <span id="data-co2-saved" class="text-2xl font-black font-family-['Orbitron'] text-emerald-400">3.3</span>
+                        <span class="text-xs text-slate-400">t CO₂e</span>
+                    </div>
+                    <div class="text-[10px] text-slate-400 mt-1">
+                        替代重污染柴油物流
+                    </div>
+                </div>
+            </div>
+
+            <!-- 動態預測趨勢圖 (Chart.js) -->
+            <div class="bg-[#1C2541]/70 rounded-2xl p-4 border border-slate-800 flex-grow flex flex-col">
+                <h3 class="font-bold text-sm text-slate-300 mb-2 flex items-center gap-1.5">
+                    <i class="fa-solid fa-chart-line text-green-400"></i>
+                    24小時 電能調度與綠氫存量預測
+                </h3>
+                <div class="flex-grow relative h-48">
+                    <canvas id="dispatchChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 系統即時調度日誌 -->
+            <div class="bg-[#1C2541]/70 rounded-2xl p-4 border border-slate-800 flex flex-col h-40">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="font-bold text-sm text-slate-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-terminal text-cyan-400"></i>
+                        系統調度控制台日誌
+                    </h3>
+                    <span class="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded">AUTO</span>
+                </div>
+                <div id="log-box" class="flex-grow overflow-y-auto bg-black/40 p-2.5 rounded-xl font-mono text-[11px] text-slate-300 space-y-1">
+                    <div><span class="text-slate-500">[00:00]</span> 系統載入完畢。連結西部沿海離岸風力發電廠。</div>
+                    <div><span class="text-slate-500">[00:30]</span> 夜間電網負載下降。台電調度中心下達儲能指令。</div>
+                    <div><span class="text-slate-500">[01:00]</span> 啟動海上風電現地電解海水製氫程序。</div>
+                    <div><span class="text-slate-500">[02:15]</span> <span class="text-green-400">正常產氫中：</span>電解槽功率 12,000 kW，高壓儲存槽持續升壓中。</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- BOTTOM FOOTER (跨領域團隊標識 - 遵守競賽隱匿規定) -->
+    <footer class="flex flex-col md:flex-row justify-between items-center gap-3 pt-3 border-t border-slate-800 text-xs text-slate-400">
+        <div>
+            作品名稱：風氫聯產與 B2B 封閉場域綠氫物流共享之智慧調度策略企劃
+        </div>
+        <div class="flex items-center gap-3">
+            <span class="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">組員構成：光電綠能工程 (1名) + 臨床護理公衛 (3名)</span>
+            <span>大專-淨- [ 參賽作品示意 ]</span>
+        </div>
+    </footer>
+
+    <!-- INTERACTION LOGIC (JAVASCRIPT) -->
+    <script>
+        // 初始化 24H 趨勢 Chart
+        const ctx = document.getElementById('dispatchChart').getContext('2d');
+        let currentMode = 'winter';
+
+        // 模擬數據集
+        const chartData = {
+            winter: {
+                wind: [6000, 7500, 9000, 11000, 12500, 12000, 10500, 8000, 5000, 4000, 4500, 5500],
+                tank: [50, 55, 62, 72, 82, 88, 90, 85, 78, 70, 65, 58],
+                load: [2100, 1900, 1800, 1850, 2000, 2300, 3100, 4500, 5200, 5500, 5100, 3200]
+            },
+            summer: {
+                wind: [3000, 2500, 1800, 1500, 1200, 1100, 1500, 2200, 3200, 4100, 4500, 3800],
+                tank: [85, 80, 72, 58, 15, 10, 8, 12, 18, 25, 40, 65],
+                load: [4500, 4200, 4100, 6500, 8900, 9200, 8500, 7800, 6100, 5200, 4900, 4600]
+            }
+        };
+
+        const dispatchChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'],
+                datasets: [
+                    {
+                        label: '離岸風力出力 (kW)',
+                        data: chartData.winter.wind,
+                        borderColor: '#00B0FF',
+                        backgroundColor: 'rgba(0, 176, 255, 0.05)',
+                        borderWidth: 2,
+                        tension: 0.3,
+                        fill: true
+                    },
+                    {
+                        label: '儲氫罐存量 (%)',
+                        data: chartData.winter.tank,
+                        borderColor: '#00E676',
+                        backgroundColor: 'rgba(0, 230, 118, 0.05)',
+                        borderWidth: 2,
+                        tension: 0.3,
+                        fill: true
+                    },
+                    {
+                        label: '廠區電力總負載 (kW)',
+                        data: chartData.winter.load,
+                        borderColor: '#FF9100',
+                        borderDash: [5, 5],
+                        borderWidth: 1.5,
+                        tension: 0.3,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: { color: '#94A3B8', boxWidth: 12, font: { size: 10 } }
+                    }
+                },
+                scales: {
+                    x: { grid: { color: '#1E293B' }, ticks: { color: '#64748B', font: { size: 9 } } },
+                    y: { grid: { color: '#1E293B' }, ticks: { color: '#64748B', font: { size: 9 } } }
+                }
+            }
+        });
+
+        // 實時日誌生成器
+        function addLog(message, type = 'info') {
+            const logBox = document.getElementById('log-box');
+            const now = new Date();
+            const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+            
+            let colorClass = 'text-slate-300';
+            if (type === 'success') colorClass = 'text-green-400';
+            if (type === 'warn') colorClass = 'text-amber-400';
+            if (type === 'alert') colorClass = 'text-red-400';
+
+            const logDiv = document.createElement('div');
+            logDiv.innerHTML = `<span class="text-slate-500">[${timeStr}]</span> <span class="${colorClass}">${message}</span>`;
+            logBox.appendChild(logDiv);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        // 模式切換邏輯
+        function switchMode(mode) {
+            if (mode === currentMode) return;
+            currentMode = mode;
+
+            const btnWinter = document.getElementById('btn-winter');
+            const btnSummer = document.getElementById('btn-summer');
+            const statusBadge = document.getElementById('status-badge');
+            
+            // SVG flow lines
+            const flowWindElectro = document.getElementById('flow-wind-electro');
+            const flowElectroTank = document.getElementById('flow-electro-tank');
+            const flowTankCell = document.getElementById('flow-tank-cell');
+            const flowCellFactory = document.getElementById('flow-cell-factory');
+            
+            // Turbine group
+            const turbineBlades = document.getElementById('turbine-blades');
+
+            if (mode === 'winter') {
+                // UI Button Styling
+                btnWinter.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all duration-300 bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-lg shadow-cyan-900/40";
+                btnSummer.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all duration-300 text-slate-400 hover:text-slate-100";
+                
+                // Status Badge
+                statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-green-500/10 text-green-400 border border-green-500/30 flex items-center gap-1.5 animate-pulse";
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-green-400"></span> 離峰風能產氫中`;
+
+                // SVG Flows - Enable Day/Winter Wind to Hydrogen
+                flowWindElectro.classList.add('flow-active-on');
+                flowElectroTank.classList.add('flow-active-on');
+                flowTankCell.classList.remove('flow-active-on');
+                flowCellFactory.classList.remove('flow-active-on');
+
+                // Turbine speed
+                turbineBlades.className = "spin-active-fast";
+
+                // Update text elements in SVG
+                document.getElementById('txt-electro-efficiency').textContent = "產氫效率: 96%";
+                document.getElementById('txt-electro-efficiency').setAttribute('fill', '#00E676');
+                document.getElementById('txt-cell-status').textContent = "備用待機中";
+                document.getElementById('txt-cell-status').setAttribute('fill', '#64748B');
+                document.getElementById('cell-box').setAttribute('stroke', '#475569');
+                document.getElementById('icon-cell').setAttribute('fill', '#94A3B8');
+                document.getElementById('txt-factory-load').textContent = "3,450 kW";
+
+                // Update right panel indicator numbers
+                document.getElementById('data-wind-power').textContent = "12,500";
+                document.getElementById('data-hydro-efficiency').textContent = "96.4";
+                document.getElementById('data-tank-level').textContent = "82.0";
+                document.getElementById('data-tank-progress').style.width = "82%";
+                document.getElementById('txt-tank-percent').textContent = "82%";
+                document.getElementById('data-co2-saved').textContent = "3.3";
+
+                // Update Chart
+                dispatchChart.data.datasets[0].data = chartData.winter.wind;
+                dispatchChart.data.datasets[1].data = chartData.winter.tank;
+                dispatchChart.data.datasets[2].data = chartData.winter.load;
+                dispatchChart.update();
+
+                addLog("台電調度中心下達儲能指令，啟動風力現地製氫。", "success");
+                addLog("綠氫注入南科中央共享加氫站儲槽，今日累計減碳 3.3 噸。", "info");
+            } else {
+                // UI Button Styling
+                btnSummer.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all duration-300 bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-orange-900/40";
+                btnWinter.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all duration-300 text-slate-400 hover:text-slate-100";
+                
+                // Status Badge
+                statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 flex items-center gap-1.5 animate-pulse";
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> 備用發電啟動中`;
+
+                // SVG Flows - Enable Peak Demand Power Flow (Tank -> Fuel Cell -> Grid)
+                flowWindElectro.classList.remove('flow-active-on');
+                flowElectroTank.classList.remove('flow-active-on');
+                flowTankCell.classList.add('flow-active-on');
+                flowCellFactory.classList.add('flow-active-on');
+
+                // Turbine speed (Slow)
+                turbineBlades.className = "spin-active-slow";
+
+                // Update text elements in SVG
+                document.getElementById('txt-electro-efficiency').textContent = "產氫暫停 (待機)";
+                document.getElementById('txt-electro-efficiency').setAttribute('fill', '#64748B');
+                document.getElementById('txt-cell-status').textContent = "滿載發電中";
+                document.getElementById('txt-cell-status').setAttribute('fill', '#FF9100');
+                document.getElementById('cell-box').setAttribute('stroke', '#FF9100');
+                document.getElementById('icon-cell').setAttribute('fill', '#FF9100');
+                document.getElementById('txt-factory-load').textContent = "9,200 kW";
+
+                // Update right panel indicator numbers
+                document.getElementById('data-wind-power').textContent = "1,200";
+                document.getElementById('data-hydro-efficiency').textContent = "0.0";
+                document.getElementById('data-tank-level').textContent = "15.0";
+                document.getElementById('data-tank-progress').style.width = "15%";
+                document.getElementById('txt-tank-percent').textContent = "15%";
+                document.getElementById('data-co2-saved').textContent = "5.8";
+
+                // Update Chart
+                dispatchChart.data.datasets[0].data = chartData.summer.wind;
+                dispatchChart.data.datasets[1].data = chartData.summer.tank;
+                dispatchChart.data.datasets[2].data = chartData.summer.load;
+                dispatchChart.update();
+
+                addLog("警告：下午用電尖峰！台電備轉容量告急，南科啟動備用調峰。", "warn");
+                addLog("共享儲氫槽釋放氣體，氫燃料電池進入100%滿載發電狀態。", "alert");
+                addLog("系統成功切換微電網自主防護，預防無預警限電損失。", "success");
+            }
+        }
+
+        // 系統時間更新
+        setInterval(() => {
+            const timeSpan = document.getElementById('system-time');
+            const now = new Date();
+            timeSpan.textContent = now.toLocaleString('zh-TW', { hour12: false });
+        }, 1000);
+    </script>
+</body>
+</html>
